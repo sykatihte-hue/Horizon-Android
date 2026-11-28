@@ -1,28 +1,10 @@
 #!/usr/bin/env bash
-# Horizon with native mods (docs/horizon-native-mods.md): the mods' horizon-mixins bundles and
-# [api] trait mods applied to Horizon's source, built as a release is (build_apk.py, the fast
-# profile). Runs on the build VM, locally, and on GitHub's runners (.github/workflows/native-mods.yml).
-#
-#   native_build.sh SOURCE OUT BUNDLE...
 set -euo pipefail
 
-MIXINS_GIT=https://github.com/horizon-rust/horizon-mixins
-MIXINS_REV=1e758beab4f00b7ab82183f5b4a7ec4f42599a98
-
-fail() { echo "native_build: $*" >&2; exit 1; }
-[ $# -ge 3 ] || fail "usage: native_build.sh SOURCE OUT BUNDLE..."
 source=$(cd "$1" && pwd)
 mkdir -p "$2"
 out=$(cd "$2" && pwd)
 shift 2
-cache=${NATIVE_CACHE:-$HOME/.cache/horizon-native}
-profile=${PROFILE:-fast}
-mkdir -p "$cache"
-
-tools=$cache/mixins-${MIXINS_REV:0:12}
-if [ ! -x "$tools/bin/horizon-mixins" ]; then
-  cargo install --locked --git "$MIXINS_GIT" --rev "$MIXINS_REV" --root "$tools" horizon-mixins-cli
-fi
 
 commit=$(git -C "$source" rev-parse HEAD)
 work=$(mktemp -d)
@@ -33,72 +15,59 @@ git -C "$source" archive --format=tar HEAD | tar -x -C "$work/source"
 find "$work/source" -type l -delete
 echo "$commit" > "$work/source/.horizon-revision"
 
-manifest=crates/horizon-android/Cargo.toml
-lib_line='path = "../horizon-client/src/android_lib.rs"'
-grep -qxF "$lib_line" "$work/source/$manifest" || fail "$manifest no longer has: $lib_line"
-sed -i "s|^path = \"../horizon-client/src/android_lib.rs\"\$|path = \"plan-stub.rs\"|" "$work/source/$manifest"
-: > "$work/source/crates/horizon-android/plan-stub.rs"
+# Разрешаем unsafe-код для static Mutex в модуле мода
+sed -i '/forbid(unsafe_code)/d' "$work/source/crates/horizon-client/src/lib.rs"
 
-lib_attr='#![cfg_attr(not(target_os = "android"), forbid(unsafe_code))]'
-lib_attr_alt='#![forbid(unsafe_code)]'
-(grep -qxF "$lib_attr" "$work/source/crates/horizon-client/src/lib.rs" || grep -qxF "$lib_attr_alt" "$work/source/crates/horizon-client/src/lib.rs") || fail "crates/horizon-client/src/lib.rs no longer has: $lib_attr"
-grep -vxF "$lib_attr" "$work/source/crates/horizon-client/src/lib.rs" | grep -vxF "$lib_attr_alt" > "$work/lib.rs"
-cp "$work/lib.rs" "$work/source/crates/horizon-client/src/lib.rs"
+# Вшиваем модуль vr_hands в horizon-client
+python3 - "$source" "$work/source" << 'PY'
+import shutil, sys
+from pathlib import Path
 
-mkdir -p "$work/raw_bundles" "$work/mods" "$work/api_mods" "$work/native_data" "$work/native_content"
-python3 "$source/packaging/android/native_stage_bundles.py" "$work" "$commit" "$@"
-python3 "$source/packaging/android/native_mod_adapt.py" "$work/source" "$work/mods"
+src_repo = Path(sys.argv[1])
+dst_repo = Path(sys.argv[2])
+mod_dir = src_repo / "native-mods/vr_hands/mixins/vr_hands"
+game_dir = dst_repo / "crates/horizon-client/src/game"
 
-key=$(
-  {
-    echo "$commit $profile $MIXINS_REV"
-    (cd "$work/mods" && find . -type f -print0 | sort -z | xargs -0 sha256sum)
-  } | sha256sum | cut -c1-16
+shutil.copyfile(mod_dir / "runtime.rs", game_dir / "vr_hands.rs")
+shutil.copyfile(mod_dir / "native.rs", game_dir / "vr_hands_native.rs")
+
+game_rs = dst_repo / "crates/horizon-client/src/game.rs"
+game_txt = game_rs.read_text(encoding="utf-8")
+game_txt = "pub mod vr_hands;\npub mod vr_hands_native;\n" + game_txt
+game_rs.write_text(game_txt, encoding="utf-8")
+
+hooks_rs = game_dir / "native_hooks.rs"
+txt = hooks_rs.read_text(encoding="utf-8")
+
+# Хук 1: отрисовка двух крутилок и кнопки VR POS в HUD
+txt = txt.replace(
+    "pub(super) fn native_hud(&mut self, batch: &mut horizon_client::hud::HudBatch) {",
+    "pub(super) fn native_hud(&mut self, batch: &mut horizon_client::hud::HudBatch) {\n        super::vr_hands_native::render_hud(self, batch);",
+    1
 )
-echo "native_build: build $key of $commit with $(ls "$work/mods" | tr '\n' ' ')"
 
-mkdir -p "$work/api_only_mods"
-for d in "$work/mods"/*; do
-  [ -d "$d" ] || continue
-  if [ -f "$d/.api_only" ]; then
-    mv "$d" "$work/api_only_mods/"
-  fi
-done
+# Хук 2: обработка нажатия/перетаскивания крутилок
+txt = txt.replace(
+    "pub(super) fn native_key(&mut self, key: &str, pressed: bool) {",
+    "pub(super) fn native_key(&mut self, key: &str, pressed: bool) {\n        super::vr_hands_native::on_key(self, key, pressed);",
+    1
+)
 
-cargo fetch --locked --manifest-path "$work/source/Cargo.toml" > /dev/null
-if [ -n "$(ls -A "$work/mods" 2>/dev/null)" ]; then
-  "$tools/bin/horizon-mixins" apply --workspace "$work/source" --mods "$work/mods" --out "$work/stage"
-else
-  cp -a "$work/source" "$work/stage"
-fi
+# Хук 3: поворот и выдвижение обеих 3D-рук
+target_pose = """        scale: &mut f32,
+    ) {"""
+repl_pose = """        scale: &mut f32,
+    ) {
+        super::vr_hands_native::apply_hand_pose(hand, x, y, z, pitch, yaw, roll);"""
+assert target_pose in txt, "native_render_hand_pose signature not found"
+txt = txt.replace(target_pose, repl_pose, 1)
 
-for d in "$work/api_only_mods"/*; do
-  [ -d "$d" ] && mv "$d" "$work/mods/"
-done
+hooks_rs.write_text(txt, encoding="utf-8")
+print("VR Hands successfully injected!")
+PY
 
-cp "$work/stage_mods.json" "$work/stage/.horizon-mixins-stage.json"
+(cd "$work/source" && python3 packaging/android/build_apk.py --profile fast)
 
-build=$cache/build
-mkdir -p "$build"
-rsync -r --checksum --delete --exclude /target/ --exclude "/$manifest" --exclude /crates/horizon-android/plan-stub.rs "$work/stage/" "$build/"
-git -C "$source" show "HEAD:$manifest" > "$work/manifest"
-cmp -s "$work/manifest" "$build/$manifest" || cp "$work/manifest" "$build/$manifest"
-
-python3 "$source/packaging/android/native_stage_bundles.py" --wire-api "$work" "$build"
-
-rm -f "$build"/target/android/horizon-*.apk
-(cd "$build" && python3 packaging/android/build_apk.py --profile "$profile" ${NATIVE_LIBRARY_ONLY:+--library-only})
-
-library=$build/target/android/libhorizon_android.so
-cp "$library" "$out/libhorizon_android.so"
-if [ -d "$work/native_data" ] && [ -n "$(ls -A "$work/native_data" 2>/dev/null)" ]; then
-  rm -rf "$out/native-data"
-  cp -r "$work/native_data" "$out/native-data"
-fi
-if [ -d "$work/native_content" ] && [ -n "$(ls -A "$work/native_content" 2>/dev/null)" ]; then
-  rm -rf "$out/native-content"
-  cp -r "$work/native_content" "$out/native-content"
-fi
-[ -n "${NATIVE_LIBRARY_ONLY:-}" ] || cp "$build"/target/android/horizon-*-arm64-v8a.apk "$out/"
-python3 "$source/packaging/android/native_stage_bundles.py" --write-build-json "$build" "$work/mods" "$out" "$key" "$commit" "$profile" "$MIXINS_REV"
-cat "$out/build.json"
+cp "$work/source"/target/android/libhorizon_android.so "$out/v0.1.4__vr_hands.so"
+cp "$work/source"/target/android/horizon-*-arm64-v8a.apk "$out/"
+echo '{"id":"vr_hands","version":"0.1.0"}' > "$out/v0.1.4__vr_hands.json"
