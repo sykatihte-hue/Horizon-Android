@@ -10,20 +10,31 @@ fn ensure_loaded(game: &Game<'_>, st: &mut VrState) {
     if let Some(s) = game.native_setting("vr_hands", "layout") {
         let p: Vec<f32> = s.split(',').filter_map(|v| v.parse().ok()).collect();
         if p.len() == 4 {
-            st.left.x = p[0].clamp(0.05, 0.95);
-            st.left.y = p[1].clamp(0.05, 0.95);
-            st.right.x = p[2].clamp(0.05, 0.95);
-            st.right.y = p[3].clamp(0.05, 0.95);
+            st.left.x = p.clamp(0.05, 0.95);
+            st.left.y = p.clamp(0.05, 0.95);
+            st.right.x = p.clamp(0.05, 0.95);
+            st.right.y = p.clamp(0.05, 0.95);
         }
     }
 }
 
 fn save_layout(game: &Game<'_>, st: &VrState) {
-    let data = format!("{:.3},{:.3},{:.3},{:.3}", st.left.x, st.left.y, st.right.x, st.right.y);
+    let data = format!(
+        "{:.3},{:.3},{:.3},{:.3}",
+        st.left.x, st.left.y, st.right.x, st.right.y
+    );
     game.native_set_setting("vr_hands", "layout", &data);
 }
 
-fn draw_stick(game: &Game<'_>, batch: &mut HudBatch, s: &Stick, w: f32, h: f32, label: &str, edit: bool) {
+fn draw_stick(
+    game: &Game<'_>,
+    batch: &mut HudBatch,
+    s: &Stick,
+    w: f32,
+    h: f32,
+    label: &str,
+    edit: bool,
+) {
     let cx = s.x * w;
     let cy = s.y * h;
     let r = s.radius;
@@ -55,7 +66,11 @@ pub fn render_hud(game: &mut Game<'_>, batch: &mut HudBatch) {
 
     // Если зажата крутилка — обновляем её позицию (в Edit Mode) или угол руки
     if let Some(target) = st.active_target {
-        let stick = if target == 1 { &mut st.left } else { &mut st.right };
+        let stick = if target == 1 {
+            &mut st.left
+        } else {
+            &mut st.right
+        };
         if st.edit_mode {
             stick.x = (mx / w).clamp(0.06, 0.94);
             stick.y = (my / h).clamp(0.08, 0.92);
@@ -92,7 +107,9 @@ pub fn on_key(game: &mut Game<'_>, key: &str, pressed: bool) {
         return;
     }
     let [mx, my] = game.native_cursor();
-    let Some(r) = game.renderer.as_ref() else { return };
+    let Some(r) = game.renderer.as_ref() else {
+        return;
+    };
     let batch = HudBatch::new([r.config.width, r.config.height]);
     let (w, h) = (batch.width.max(1.0), batch.height.max(1.0));
 
@@ -127,9 +144,19 @@ pub fn on_key(game: &mut Game<'_>, key: &str, pressed: bool) {
     }
 }
 
-pub fn apply_hand_pose(hand: Hand, x: &mut f32, y: &mut f32, z: &mut f32, pitch: &mut f32, yaw: &mut f32, roll: &mut f32) {
+pub fn apply_hand_pose(
+    hand: Hand,
+    x: &mut f32,
+    y: &mut f32,
+    z: &mut f32,
+    pitch: &mut f32,
+    yaw: &mut f32,
+    roll: &mut f32,
+) {
     let guard = VR.lock().unwrap();
-    let Some(st) = guard.as_ref() else { return };
+    let Some(st) = guard.as_ref() else {
+        return;
+    };
 
     // Выдвигаем обе руки вперёд как в VR, чтобы их было хорошо видно и ими можно было крутить
     match hand {
