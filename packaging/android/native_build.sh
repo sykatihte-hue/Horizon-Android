@@ -77,31 +77,22 @@ hooks_rs.write_text(txt, encoding="utf-8")
 print("VR Hands successfully injected!")
 PY
 
-# В манифесте из тега может не быть package: build_apk.py подставит туда id приложения.
-manifest="$work/source/packaging/android/AndroidManifest.xml"
-if ! grep -qE '(^|[[:space:]])package=' "$manifest"; then
-  sed -i '0,/<manifest/s//<manifest package="@APPLICATION_ID@"/' "$manifest"
-  echo ">>> package attribute added to AndroidManifest.xml"
-fi
-
 # build_apk.py ждёт target/ в корне исходников: подсовываем кэш симлинком.
 if [ -n "${NATIVE_CACHE:-}" ]; then
   ln -s "$NATIVE_CACHE/target" "$work/source/target"
 fi
 mkdir -p "$work/source/target/android"
-rm -f "$work/source/target/android/"*.apk
 
 (
   cd "$work/source"
   rustup target add aarch64-linux-android
-  echo ">>> Building APK..."
-  python3 packaging/android/build_apk.py --profile fast --dev
+  echo ">>> Building library..."
+  python3 packaging/android/build_apk.py --profile fast --library-only
 )
 
-t="$work/source/target/android"
-[ -f "$t/libhorizon_android.so" ] || { echo "libhorizon_android.so not found" >&2; exit 1; }
-cp "$t/libhorizon_android.so" "$out/"
-cp "$t"/horizon-*-arm64-v8a.apk "$out/"
+so="$work/source/target/android/libhorizon_android.so"
+[ -f "$so" ] || { echo "libhorizon_android.so not found" >&2; exit 1; }
+cp "$so" "$out/libhorizon_android.so"
 
 sha=$(sha256sum "$out/libhorizon_android.so" | cut -d' ' -f1)
 echo "{\"id\":\"vr_hands\",\"version\":\"0.1.0\",\"sha256\":\"$sha\"}" > "$out/build.json"
