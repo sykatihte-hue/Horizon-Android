@@ -77,6 +77,13 @@ hooks_rs.write_text(txt, encoding="utf-8")
 print("VR Hands successfully injected!")
 PY
 
+# В манифесте из тега может не быть package: build_apk.py подставит туда id приложения.
+manifest="$work/source/packaging/android/AndroidManifest.xml"
+if ! grep -qE '(^|[[:space:]])package=' "$manifest"; then
+  sed -i '0,/<manifest/s//<manifest package="@APPLICATION_ID@"/' "$manifest"
+  echo ">>> package attribute added to AndroidManifest.xml"
+fi
+
 # build_apk.py ждёт target/ в корне исходников: подсовываем кэш симлинком.
 if [ -n "${NATIVE_CACHE:-}" ]; then
   ln -s "$NATIVE_CACHE/target" "$work/source/target"
@@ -88,7 +95,7 @@ rm -f "$work/source/target/android/"*.apk
   cd "$work/source"
   rustup target add aarch64-linux-android
   echo ">>> Building APK..."
-  python3 packaging/android/build_apk.py --profile fast
+  python3 packaging/android/build_apk.py --profile fast --dev
 )
 
 t="$work/source/target/android"
