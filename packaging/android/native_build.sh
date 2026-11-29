@@ -15,10 +15,8 @@ git -C "$source" archive --format=tar HEAD | tar -x -C "$work/source"
 find "$work/source" -type l -delete
 echo "$commit" > "$work/source/.horizon-revision"
 
-# Разрешаем unsafe-код для static Mutex в модуле мода
 sed -i '/forbid(unsafe_code)/d' "$work/source/crates/horizon-client/src/lib.rs"
 
-# Вшиваем модуль vr_hands в horizon-client
 python3 - "$source" "$work/source" << 'PY'
 import shutil, sys
 from pathlib import Path
@@ -29,7 +27,10 @@ mod_dir = src_repo / "native-mods/vr_hands/mixins/vr_hands"
 game_dir = dst_repo / "crates/horizon-client/src/game"
 
 shutil.copyfile(mod_dir / "runtime.rs", game_dir / "vr_hands.rs")
-shutil.copyfile(mod_dir / "native.rs", game_dir / "vr_hands_native.rs")
+
+native_txt = (mod_dir / "native.rs").read_text(encoding="utf-8")
+native_txt = native_txt.replace("use crate::Game;", "use crate::game::Game;")
+(game_dir / "vr_hands_native.rs").write_text(native_txt, encoding="utf-8")
 
 game_rs = dst_repo / "crates/horizon-client/src/game.rs"
 game_txt = game_rs.read_text(encoding="utf-8")
