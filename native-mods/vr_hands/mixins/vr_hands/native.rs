@@ -1,5 +1,5 @@
-use super::vr_hands::{Stick, VR, VrState};
-use crate::Game;
+use super::vr_hands::{Stick, 
+use crate::game::Game;
 use horizon_client::{first_person::Hand, hud::HudBatch};
 
 fn ensure_loaded(game: &Game<'_>, st: &mut VrState) {
