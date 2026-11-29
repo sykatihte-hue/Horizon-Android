@@ -87,9 +87,7 @@ rm -f "$work/source/target/android/"*.apk
 (
   cd "$work/source"
   rustup target add aarch64-linux-android
-  echo ">>> Fast syntax & type check (cargo check)..."
-  cargo check --target aarch64-linux-android -p horizon-android
-  echo ">>> Check passed! Building APK..."
+  echo ">>> Building APK..."
   python3 packaging/android/build_apk.py --profile fast
 )
 
