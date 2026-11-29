@@ -64,8 +64,18 @@ hooks_rs.write_text(txt, encoding="utf-8")
 print("VR Hands successfully injected!")
 PY
 
-(cd "$work/source" && rustup target add aarch64-linux-android && python3 packaging/android/build_apk.py --profile fast)
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$source/.local/native-target}"
+mkdir -p "$CARGO_TARGET_DIR"
 
-cp "$work/source"/target/android/libhorizon_android.so "$out/v0.1.4__vr_hands.so"
+(
+  cd "$work/source"
+  rustup target add aarch64-linux-android
+  echo ">>> Fast syntax & type check (cargo check)..."
+  cargo check --target aarch64-linux-android -p horizon-android
+  echo ">>> Check passed! Building APK..."
+  python3 packaging/android/build_apk.py --profile fast
+)
+
+cp "$CARGO_TARGET_DIR"/aarch64-linux-android/fast/libhorizon_android.so "$out/v0.1.7__vr_hands.so" 2>/dev/null || cp "$work/source"/target/android/libhorizon_android.so "$out/v0.1.7__vr_hands.so"
 cp "$work/source"/target/android/horizon-*-arm64-v8a.apk "$out/"
-echo '{"id":"vr_hands","version":"0.1.0"}' > "$out/v0.1.4__vr_hands.json"
+echo '{"id":"vr_hands","version":"0.1.0"}' > "$out/v0.1.7__vr_hands.json"
