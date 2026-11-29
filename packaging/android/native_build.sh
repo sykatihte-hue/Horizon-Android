@@ -39,21 +39,18 @@ game_rs.write_text(game_txt, encoding="utf-8")
 hooks_rs = game_dir / "native_hooks.rs"
 txt = hooks_rs.read_text(encoding="utf-8")
 
-# Хук 1: отрисовка двух крутилок и кнопки VR POS в HUD
 txt = txt.replace(
     "pub(super) fn native_hud(&mut self, batch: &mut horizon_client::hud::HudBatch) {",
     "pub(super) fn native_hud(&mut self, batch: &mut horizon_client::hud::HudBatch) {\n        super::vr_hands_native::render_hud(self, batch);",
     1
 )
 
-# Хук 2: обработка нажатия/перетаскивания крутилок
 txt = txt.replace(
     "pub(super) fn native_key(&mut self, key: &str, pressed: bool) {",
     "pub(super) fn native_key(&mut self, key: &str, pressed: bool) {\n        super::vr_hands_native::on_key(self, key, pressed);",
     1
 )
 
-# Хук 3: поворот и выдвижение обеих 3D-рук
 target_pose = """        scale: &mut f32,
     ) {"""
 repl_pose = """        scale: &mut f32,
@@ -66,7 +63,7 @@ hooks_rs.write_text(txt, encoding="utf-8")
 print("VR Hands successfully injected!")
 PY
 
-(cd "$work/source" && python3 packaging/android/build_apk.py --profile fast)
+(cd "$work/source" && rustup target add aarch64-linux-android && python3 packaging/android/build_apk.py --profile fast)
 
 cp "$work/source"/target/android/libhorizon_android.so "$out/v0.1.4__vr_hands.so"
 cp "$work/source"/target/android/horizon-*-arm64-v8a.apk "$out/"
