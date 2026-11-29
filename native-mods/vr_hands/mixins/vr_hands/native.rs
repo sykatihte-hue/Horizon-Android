@@ -9,11 +9,11 @@ fn ensure_loaded(game: &Game<'_>, st: &mut VrState) {
     st.loaded = true;
     if let Some(s) = game.native_setting("vr_hands", "layout") {
         let p: Vec<f32> = s.split(',').filter_map(|v| v.parse().ok()).collect();
-        if p.len() == 4 {
-            st.left.x = p.clamp(0.05, 0.95);
-            st.left.y = p.clamp(0.05, 0.95);
-            st.right.x = p.clamp(0.05, 0.95);
-            st.right.y = p.clamp(0.05, 0.95);
+        if let [lx, ly, rx, ry] = p.as_slice() {
+            st.left.x = lx.clamp(0.05, 0.95);
+            st.left.y = ly.clamp(0.05, 0.95);
+            st.right.x = rx.clamp(0.05, 0.95);
+            st.right.y = ry.clamp(0.05, 0.95);
         }
     }
 }
@@ -41,14 +41,12 @@ fn draw_stick(
     let bg = if edit { 0x997B4DFF } else { 0x66181A24 };
     let knob_col = if edit { 0xFFFFD54F } else { 0xCC9A7BFF };
 
-    // Внешнее кольцо крутилки
     game.native_fill(batch, [cx - r, cy - r, r * 2.0, r * 2.0], bg);
     game.native_fill(batch, [cx - r, cy - r, r * 2.0, 2.0], 0xAAFFFFFF);
     game.native_fill(batch, [cx - r, cy + r - 2.0, r * 2.0, 2.0], 0xAAFFFFFF);
     game.native_fill(batch, [cx - r, cy - r, 2.0, r * 2.0], 0xAAFFFFFF);
     game.native_fill(batch, [cx + r - 2.0, cy - r, 2.0, r * 2.0], 0xAAFFFFFF);
 
-    // Внутренний стик (смещается по углу руки)
     let kx = cx + (s.yaw / 75.0) * (r * 0.55);
     let ky = cy - (s.pitch / 75.0) * (r * 0.55);
     let kr = 14.0;
@@ -64,7 +62,6 @@ pub fn render_hud(game: &mut Game<'_>, batch: &mut HudBatch) {
     let st = guard.get_or_insert_with(VrState::default);
     ensure_loaded(game, st);
 
-    // Если зажата крутилка — обновляем её позицию (в Edit Mode) или угол руки
     if let Some(target) = st.active_target {
         let stick = if target == 1 {
             &mut st.left
@@ -84,7 +81,6 @@ pub fn render_hud(game: &mut Game<'_>, batch: &mut HudBatch) {
         }
     }
 
-    // Кнопка режима перемещения крутилок [VR POS]
     let bx = st.btn_x * w;
     let by = st.btn_y * h;
     let btn_col = if st.edit_mode { 0xDD4CAF50 } else { 0x88181A24 };
@@ -97,7 +93,6 @@ pub fn render_hud(game: &mut Game<'_>, batch: &mut HudBatch) {
         true,
     );
 
-    // Рисуем обе крутилки (L = левая рука, R = правая рука)
     draw_stick(game, batch, &st.left, w, h, "L-HAND", st.edit_mode);
     draw_stick(game, batch, &st.right, w, h, "R-HAND", st.edit_mode);
 }
@@ -124,7 +119,6 @@ pub fn on_key(game: &mut Game<'_>, key: &str, pressed: bool) {
         return;
     }
 
-    // Проверка нажатия на кнопку [VR POS / SAVE VR]
     let bx = st.btn_x * w;
     let by = st.btn_y * h;
     if (bx..=bx + 58.0).contains(&mx) && (by..=by + 18.0).contains(&my) {
@@ -135,7 +129,6 @@ pub fn on_key(game: &mut Game<'_>, key: &str, pressed: bool) {
         return;
     }
 
-    // Проверка попадания пальца в левую или правую крутилку
     let hit = |s: &Stick| (mx - s.x * w).hypot(my - s.y * h) <= s.radius * 1.35;
     if hit(&st.left) {
         st.active_target = Some(1);
@@ -158,7 +151,6 @@ pub fn apply_hand_pose(
         return;
     };
 
-    // Выдвигаем обе руки вперёд как в VR, чтобы их было хорошо видно и ими можно было крутить
     match hand {
         Hand::Off => {
             *x -= 0.12;
