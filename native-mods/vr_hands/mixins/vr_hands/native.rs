@@ -1,4 +1,4 @@
-use super::vr_hands::{Stick, 
+use super::vr_hands::{Stick, VR, VrState};
 use crate::game::Game;
 use horizon_client::{first_person::Hand, hud::HudBatch};
 
