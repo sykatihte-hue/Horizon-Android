@@ -94,13 +94,15 @@ jobs:
           path: out/
           retention-days: 14
 
-      - name: Publish APK to release
+      - name: Publish to native-builds release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: vr-hands-v${{ inputs.version }}
         run: |
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
-            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease \
-              --target "$GITHUB_SHA" --title "VR Hands ${{ inputs.version }}" \
-              --notes "Build of Horizon ${{ inputs.version }} with vr_hands."
-          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber out/*.apk
+          shopt -s nullglob
+          built=(out/*.so out/*.json)
+          [ ${#built[@]} -gt 0 ] || { echo "nothing built" >&2; exit 1; }
+          gh release view native-builds -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create native-builds -R "$GITHUB_REPOSITORY" --prerelease --latest=false \
+              --title "Native mod builds" \
+              --notes "Horizon's game library with native mods compiled in, which the game downloads by itself. Not an install: use the APKs of the releases."
+          gh release upload native-builds -R "$GITHUB_REPOSITORY" --clobber "${built[@]}"
