@@ -31,7 +31,8 @@ jobs:
           ref: v${{ inputs.version }}
           path: source
 
-      - uses: actions/cache@v4
+      - name: Restore cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cargo/registry
@@ -55,7 +56,6 @@ jobs:
       - name: Install Android SDK and NDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" "platforms;android-36" "ndk;28.2.13676358" > /dev/null
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
       - name: Install Rust and cargo-ndk
         run: |
@@ -76,6 +76,17 @@ jobs:
           bash tools/packaging/android/native_build.sh source out tools/native-mods/vr_hands/mixins/vr_hands
           mv out/libhorizon_android.so "out/v${{ inputs.version }}__vr_hands.so"
           mv out/build.json "out/v${{ inputs.version }}__vr_hands.json"
+
+      - name: Save cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cargo/bin/cargo-ndk
+            native-cache
+          key: horizon-vr-${{ runner.os }}-${{ hashFiles('source/Cargo.lock') }}-${{ github.run_id }}
 
       - uses: actions/upload-artifact@v4
         with:
