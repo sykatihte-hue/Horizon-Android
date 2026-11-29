@@ -33,7 +33,7 @@ shutil.copyfile(mod_dir / "native.rs", game_dir / "vr_hands_native.rs")
 
 game_rs = dst_repo / "crates/horizon-client/src/game.rs"
 game_txt = game_rs.read_text(encoding="utf-8")
-game_txt = "pub mod vr_hands;\npub mod vr_hands_native;\n" + game_txt
+game_txt = game_txt + "\npub mod vr_hands;\npub mod vr_hands_native;\n"
 game_rs.write_text(game_txt, encoding="utf-8")
 
 hooks_rs = game_dir / "native_hooks.rs"
