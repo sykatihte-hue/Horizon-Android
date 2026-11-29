@@ -64,8 +64,10 @@ hooks_rs.write_text(txt, encoding="utf-8")
 print("VR Hands successfully injected!")
 PY
 
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$source/.local/native-target}"
-mkdir -p "$CARGO_TARGET_DIR"
+if [ -n "${NATIVE_CACHE:-}" ]; then
+  mkdir -p "$NATIVE_CACHE/target"
+  export CARGO_TARGET_DIR="$NATIVE_CACHE/target"
+fi
 
 (
   cd "$work/source"
@@ -76,6 +78,9 @@ mkdir -p "$CARGO_TARGET_DIR"
   python3 packaging/android/build_apk.py --profile fast
 )
 
-cp "$CARGO_TARGET_DIR"/aarch64-linux-android/fast/libhorizon_android.so "$out/v0.1.7__vr_hands.so" 2>/dev/null || cp "$work/source"/target/android/libhorizon_android.so "$out/v0.1.7__vr_hands.so"
+so_path="${CARGO_TARGET_DIR:-$work/source/target}/aarch64-linux-android/fast/libhorizon_android.so"
+[ -f "$so_path" ] || so_path="$work/source/target/android/libhorizon_android.so"
+cp "$so_path" "$out/libhorizon_android.so"
 cp "$work/source"/target/android/horizon-*-arm64-v8a.apk "$out/"
-echo '{"id":"vr_hands","version":"0.1.0"}' > "$out/v0.1.7__vr_hands.json"
+sha=$(sha256sum "$out/libhorizon_android.so" | cut -d' ' -f1)
+echo "{\"id\":\"vr_hands\",\"version\":\"0.1.0\",\"sha256\":\"$sha\"}" > "$out/build.json"
