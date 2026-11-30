@@ -1,0 +1,46 @@
+name: sunrise-api-dump
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Clone Sunrise at the pinned commit
+        run: |
+          set -eux
+          git clone --filter=blob:none https://github.com/sunrise-org/sunrise.git sunrise
+          cd sunrise
+          git checkout ba1f24e4ad41246b558230aa665539dc768b1287 || echo "pinned commit not found, staying on the default branch"
+          mkdir -p ../dump
+          git log -1 --format='%H %cs %s' > ../dump/commit.txt
+
+      - name: Collect the mod API sources
+        run: |
+          set -eux
+          cd sunrise
+          git ls-files crates | cut -d/ -f2 | sort -u > ../dump/crate-names.txt
+          git ls-files | grep -iE 'sunrise-mod|mod-api|mod-vocab|cargo-sunrise|sunrise-sdk|/sdk/' > ../dump/related-files.txt || true
+          git ls-files | grep -E '^docs/.*\.md$' | grep -iE 'mod|api|sdk|native|hud|draw|level|world|host' > ../dump/doc-files.txt || true
+          grep -E '\.(rs|toml|md)$' ../dump/related-files.txt | grep -vE '/(tests?|benches|examples)/' > ../dump/api-files.txt || true
+          cat ../dump/doc-files.txt >> ../dump/api-files.txt
+          sort -u ../dump/api-files.txt -o ../dump/api-files.txt
+          wc -l ../dump/api-files.txt
+          zip -q -@ ../dump/sunrise-api-src.zip < ../dump/api-files.txt
+          ls -la ../dump
+
+      - name: Publish to the api-dump release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eux
+          gh release view api-dump -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 || \
+            gh release create api-dump -R "$GITHUB_REPOSITORY" --prerelease \
+              --title "Sunrise API dump" --notes "Sunrise mod API sources, for reading only."
+          gh release upload api-dump -R "$GITHUB_REPOSITORY" --clobber \
+            dump/sunrise-api-src.zip dump/commit.txt dump/crate-names.txt dump/api-files.txt
